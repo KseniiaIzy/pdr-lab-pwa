@@ -60,7 +60,9 @@ const CROSS=[
 
 // варіанти, що посилаються один на одного («Відповіді 1 та 2», «усі перелічені»), лишаються на місцях
 const REFERS=/відповід|пункт|перелічен|перерахован|зазначен|вказан|наведен|правильн|(^|[^а-яіїєґ])([1-4] *(,|і|та|або|чи) *[1-4]|все|всі|усі|всіх|усіх|обидв|обох|жод)/i;
-const keepOrder=q=>q.options.some(o=>REFERS.test(o));
+// «Знак 2», «Тільки Б»: номери й літери відповідають тим, що на малюнку
+const NUMBERED=/[Зз]нак[а-яіїє]* *[1-6]|(^| )[1-6АБВГ](\.| *$)/;
+const keepOrder=q=>q.options.some(o=>REFERS.test(o)||NUMBERED.test(o));
 const SIDES=['S','W','N','E'];
 // поворот усього перехрестя: правила не змінюються, а картинка інша
 function turned(c,k){const t=f=>SIDES[(SIDES.indexOf(f)+k)%4];return{...c,main:c.main&&c.main.map(t),cars:c.cars.map(a=>({...a,from:t(a.from)}))}}

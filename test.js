@@ -53,10 +53,10 @@ let pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,53);
 assert.strictEqual(pickBatch(bankQ,pl,x=>x).length,10);
 const answer=(id,ok,day)=>{const s=stats[id]||(stats[id]={n:0,r:0});s.n++;s.last=ok;reviewCard(s,ok,day,exam-1);};
 answer('q0',true,t0);answer('q1',false,t0);
-assert.strictEqual(stats.q0.due,t0+3);assert.strictEqual(stats.q1.due,t0);
+assert(stats.q0.due>=exam,'first-try correct must not return before the exam');assert.strictEqual(stats.q1.due,t0);
 pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,51);assert.strictEqual(Array.from(pl.due,q=>q.id).join(),'q1');
 assert(Array.from(pickBatch(bankQ,pl,x=>x),q=>q.id).includes('q1'));
-answer('q0',true,exam-3);assert(stats.q0.due<=exam-1,'returns before exam');
+answer('q1',true,exam-3);assert(stats.q1.due<=exam-1,'mistake returns before exam');
 // симуляція: щодня виконати план — до передостаннього дня бачені всі питання
 for(const k in stats)delete stats[k];
 for(let day=t0;day<exam;day++){for(let guard=0;guard<100;guard++){const p=planToday(bankQ,stats,day,exam);if(!p.left)break;
@@ -70,6 +70,23 @@ const theirs=new Set([...inline.matchAll(/function ([A-Za-z_]\w*)\(/g)].map(m=>m
 assert.strictEqual(mine.filter(n=>theirs.has(n)).join(),'','name collision');
 // скрипти з версією в адресі, інакше браузер змішує старі й нові файли з кешу; офлайн-список має ті самі адреси
 const sw=fs.readFileSync(dir+'/sw.js','utf8'),ver=sw.match(/pdr-lab-pwa-(v\d+)/)[1];
-for(const f of ['games.js','plan.js']){assert(html.includes(`src="${f}?${ver}"`),f+' not versioned');assert(sw.includes(`'./${f}?${ver}'`),f+' not cached');}
+for(const f of ['games.js','plan.js','bank.js','why.js']){assert(html.includes(`src="${f}?${ver}"`),f+' not versioned');assert(sw.includes(`'./${f}?${ver}'`),f+' not cached');}
 assert(inline.length>1000&&inline.length<html.length,'inline script not found');
+// повний банк категорії B
+vm.runInContext(fs.readFileSync(dir+'/bank.js','utf8')+';this.more=MORE',c);
+const full=[...base,...c.more],topicKeys=Object.keys(vm.runInNewContext('('+html.match(/const topics=(\{[^}]*\})/)[1]+')'));
+assert.strictEqual(full.length,1762);assert.strictEqual(new Set(full.map(q=>q.id)).size,1762,'duplicate ids');
+for(const q of full){assert(q.correct>=0&&q.correct<q.options.length,q.id);assert(topicKeys.includes(q.topic),q.id+' '+q.topic);assert(q.question.length>5&&Array.from(q.options).every(o=>o.trim()),q.id);}
+for(const q of c.more)if(q.image)assert(fs.statSync(dir+'/'+q.image).size>100,q.image);
+assert(html.includes('...base,...MORE,'),'bank() ignores the new questions');
+for(const q of full)if(q.options.some(o=>/^Знаки? *\d/.test(o)))assert(keepOrder(q),'numbered signs shuffled '+q.id);
+// пояснення: лише для наявних питань, правильний варіант не названий хибним, чужий текст екранується
+const w={esc:s=>String(s).replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';')};vm.createContext(w);
+vm.runInContext(fs.readFileSync(dir+'/why.js','utf8')+';this.p={WHY,why}',w);
+const byId=new Map(full.map(q=>[q.id,q]));
+assert(Object.keys(w.p.WHY).length>1600);
+for(const [id,x] of Object.entries(w.p.WHY)){const q=byId.get(id);assert(q&&x.t,id);for(const k in x.w||{})assert(+k>=1&&+k<=q.options.length&&+k!==q.correct+1,id+' wrong-option '+k);}
+w.p.WHY.zz={t:'<img onerror=1>',w:{1:'<u>'},r:'<i>'};
+assert(!/<img|<u>|<i>/.test(w.p.why({id:'zz',correct:1},0)),'unescaped');
+assert(w.p.why({id:'none',explanation:'запасне'},0).includes(w.esc('запасне').slice(0,6)));
 console.log('OK',CROSS.length,'crossings',PLACES.length,'places',SPEEDS.length,'speeds');
