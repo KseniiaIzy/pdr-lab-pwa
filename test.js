@@ -1,8 +1,8 @@
 const vm=require('vm'),fs=require('fs'),assert=require('assert');
 const dir=process.argv[2]||__dirname;
 const c={};vm.createContext(c);
-vm.runInContext(fs.readFileSync(dir+'/games.js','utf8')+';this.d={SPEEDS,PLACES,CROSS,keepOrder,carX,turned}',c);
-const {SPEEDS,PLACES,CROSS,keepOrder,carX,turned}=c.d;
+vm.runInContext(fs.readFileSync(dir+'/games.js','utf8')+';this.d={SPEEDS,PLACES,CROSS,keepOrder,carX,turned,schedule,dueCards,cardId}',c);
+const {SPEEDS,PLACES,CROSS,keepOrder,carX,turned,schedule,dueCards,cardId}=c.d;
 // independent oracle for priority rules
 const RIGHT={S:'E',E:'N',N:'W',W:'S'},OPP={S:'N',N:'S',E:'W',W:'E'};
 function yields(a,b,main){ // must a give way to b
@@ -35,4 +35,37 @@ const from=html.indexOf('const base=')+11,base=JSON.parse(html.slice(from,html.i
 for(const q of base)if(q.options.some(o=>/[Вв]ідповід[іь] *\d|(пунктах|відповідях) *\d|перелічен/.test(o)))assert(keepOrder(q),q.id);
 const kept=base.filter(keepOrder).length;assert(kept<base.length*0.35,'kept '+kept);
 console.log('kept order',kept,'of',base.length);
+// повторення по днях: 1, 3, 7, 21; помилка повертає картку на сьогодні
+let p,day=100;const gaps=[];
+for(let n=0;n<5;n++){p=schedule(p,true,day);gaps.push(p.due-day);day=p.due;}
+assert.strictEqual(gaps.join(),'1,3,7,21,21');
+assert.strictEqual(schedule(p,false,day).due,day);assert.strictEqual(schedule(p,false,day).box,0);
+const early=schedule(undefined,true,100);assert.strictEqual(schedule(early,true,100).due,101,'free practice must not promote');
+const all=[...SPEEDS,...PLACES,...CROSS];assert.strictEqual(new Set(Array.from(all,cardId)).size,all.length,'ids');
+const saved={[cardId(SPEEDS[0])]:{box:1,due:101},[cardId(SPEEDS[1])]:{box:0,due:100}};
+assert.strictEqual(dueCards(SPEEDS,saved,100).length,SPEEDS.length-1);assert.strictEqual(dueCards(SPEEDS,saved,101).length,SPEEDS.length);
+// план до іспиту
+vm.runInContext(fs.readFileSync(dir+'/plan.js','utf8')+';this.p={reviewCard,planToday,pickBatch}',c);
+const {reviewCard,planToday,pickBatch}=c.p;
+const bankQ=Array.from({length:418},(_,i)=>({id:'q'+i})),stats={};
+const t0=1000,exam=t0+10;
+let pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,53);
+assert.strictEqual(pickBatch(bankQ,pl,x=>x).length,10);
+const answer=(id,ok,day)=>{const s=stats[id]||(stats[id]={n:0,r:0});s.n++;s.last=ok;reviewCard(s,ok,day,exam-1);};
+answer('q0',true,t0);answer('q1',false,t0);
+assert.strictEqual(stats.q0.due,t0+3);assert.strictEqual(stats.q1.due,t0);
+pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,51);assert.strictEqual(Array.from(pl.due,q=>q.id).join(),'q1');
+assert(Array.from(pickBatch(bankQ,pl,x=>x),q=>q.id).includes('q1'));
+answer('q0',true,exam-3);assert(stats.q0.due<=exam-1,'returns before exam');
+// симуляція: щодня виконати план — до передостаннього дня бачені всі питання
+for(const k in stats)delete stats[k];
+for(let day=t0;day<exam;day++){for(let guard=0;guard<100;guard++){const p=planToday(bankQ,stats,day,exam);if(!p.left)break;
+  for(const q of pickBatch(bankQ,p,x=>x))answer(q.id,true,day);assert(guard<99,'plan never ends');}
+  if(day===exam-3)assert.strictEqual(Object.keys(stats).length,418);}
+// скрипти ділять один глобальний простір: однакові імена мовчки перезаписують одне одного
+const names=src=>[...src.matchAll(/^(?:async )?(?:function|const|let) ([A-Za-z_]\w*)/gm)].map(m=>m[1]);
+const inline=html.slice(html.indexOf('<script src="plan.js"></script><script>'));
+const mine=[...names(fs.readFileSync(dir+'/games.js','utf8')),...names(fs.readFileSync(dir+'/plan.js','utf8'))];
+const theirs=new Set([...inline.matchAll(/function ([A-Za-z_]\w*)\(/g)].map(m=>m[1]).concat(['app','state','run','timer','topics','base','key','bank','esc','pct','$']));
+assert.strictEqual(mine.filter(n=>theirs.has(n)).join(),'','name collision');
 console.log('OK',CROSS.length,'crossings',PLACES.length,'places',SPEEDS.length,'speeds');

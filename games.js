@@ -70,17 +70,32 @@ const EXIT='<button id="exit" onclick="home()">✕ Вийти</button>';
 const ANGLE={S:0,W:90,N:180,E:270},COLORS=['#2f6fd0','#d0472f','#d9a400'],NAMES=['Синя','Червона','Жовта'];
 const PATHS={straight:'M170 222V85',right:'M170 222Q170 170 232 170',left:'M170 222Q170 130 72 130'};
 let game=null;
+// повторення по днях (система Лейтнера): чим більше вдалих повторень, тим довша пауза
+const WAIT=[0,1,3,7,21],GAMES={speed:['🚀 Спідометр',SPEEDS],place:['🅿️ Можна тут стати?',PLACES],cross:['🚦 Хто перший?',CROSS]};
+const cardId=c=>c.art||JSON.stringify([c.main,c.cars]);
+const today=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
+function schedule(prev,ok,day,last=Infinity){
+  if(!ok)return{box:0,due:day};
+  if(prev&&prev.due>day)return prev; // вільне тренування не відсуває картку
+  const box=Math.min((prev?prev.box:0)+1,WAIT.length-1);
+  return{box,due:Math.max(day+1,Math.min(day+WAIT[box],last))}; // не пізніше, ніж напередодні іспиту
+}
+const dueCards=(cards,saved,day)=>cards.filter(c=>!(saved[cardId(c)]?.due>day));
+const memory=()=>state.games||(state.games={});
+const gamesHome=()=>Object.entries(GAMES).map(([type,[name,cards]])=>{const n=dueCards(cards,memory(),today()).length;return `<button onclick="playGame('${type}')">${name} · ${n||'✓'}</button> `}).join('');
 
 function playGame(type){
   clearInterval(timer);run=null;
-  const data={speed:SPEEDS,place:PLACES,cross:CROSS}[type];
-  game={type,queue:shuffle(data).slice(0,8),i:0,streak:0,right:0};
+  const data=GAMES[type][1],due=dueCards(data,memory(),today());
+  // спершу ті, що вже бачила, потім нові; якщо на сьогодні нічого — вільне тренування
+  const queue=shuffle(due.length?due:data).sort((a,b)=>(cardId(b) in memory())-(cardId(a) in memory())).slice(0,8);
+  game={type,queue:shuffle(queue),i:0,streak:0,right:0};
   game.total=game.queue.length;
   card();
 }
 function card(){
   const c=game.queue[game.i];
-  if(!c){app.innerHTML=`<section style="text-align:center"><div style="font-size:64px">${game.right===game.total?'🏆':'👏'}</div><h1>${game.right}/${game.total}</h1><p>з першої спроби</p><button class="primary" onclick="playGame('${game.type}')">Ще раунд</button> <button onclick="home()">До статистики</button></section>`;return}
+  if(!c){app.innerHTML=`<section style="text-align:center"><div style="font-size:64px">${game.right===game.total?'🏆':'👏'}</div><h1>${game.right}/${game.total}</h1><p>з першої спроби</p><p class="muted">На сьогодні лишилося: ${dueCards(GAMES[game.type][1],memory(),today()).length}. Решта повернеться в інші дні.</p><button class="primary" onclick="playGame('${game.type}')">Ще раунд</button> <button onclick="home()">До статистики</button></section>`;return}
   game.done=false;game.tapped=[];game.rot=Math.floor(Math.random()*4);game.colors=shuffle([0,1,2]);
   const dots=game.queue.map((_,i)=>`<i style="flex:1;height:8px;border-radius:4px;background:${i<game.i?'#43856c':i===game.i?'#203e35':'#e5e9e2'}"></i>`).join('');
   app.innerHTML=`<section style="text-align:center">${EXIT}<div style="display:flex;gap:4px">${dots}</div><p>🔥 ${game.streak}</p>${{speed:speedCard,place:placeCard,cross:crossCard}[game.type](c)}<div id="feedback"></div></section>`;scrollTo(0,0);
@@ -124,6 +139,7 @@ function pickCar(i){
 }
 function verdict(ok,text){
   game.done=true;const c=game.queue[game.i];
+  if(!c.again){memory()[cardId(c)]=schedule(memory()[cardId(c)],ok,today(),examDay()-1);save()}
   if(ok){game.streak++;if(!c.again)game.right++}
   else{game.streak=0;if(!c.again)game.queue.push({...c,again:true})}
   $('feedback').innerHTML=`<p style="font-size:40px;margin:8px">${ok?'✅':'❌'}</p><p>${text}</p><button class="primary" onclick="game.i++;card()">Далі</button>`;$('feedback').scrollIntoView({block:'nearest'});
