@@ -64,8 +64,12 @@ for(let day=t0;day<exam;day++){for(let guard=0;guard<100;guard++){const p=planTo
   if(day===exam-3)assert.strictEqual(Object.keys(stats).length,418);}
 // скрипти ділять один глобальний простір: однакові імена мовчки перезаписують одне одного
 const names=src=>[...src.matchAll(/^(?:async )?(?:function|const|let) ([A-Za-z_]\w*)/gm)].map(m=>m[1]);
-const inline=html.slice(html.indexOf('<script src="plan.js"></script><script>'));
+const inline=html.slice(html.indexOf('const $=id'));
 const mine=[...names(fs.readFileSync(dir+'/games.js','utf8')),...names(fs.readFileSync(dir+'/plan.js','utf8'))];
 const theirs=new Set([...inline.matchAll(/function ([A-Za-z_]\w*)\(/g)].map(m=>m[1]).concat(['app','state','run','timer','topics','base','key','bank','esc','pct','$']));
 assert.strictEqual(mine.filter(n=>theirs.has(n)).join(),'','name collision');
+// скрипти з версією в адресі, інакше браузер змішує старі й нові файли з кешу; офлайн-список має ті самі адреси
+const sw=fs.readFileSync(dir+'/sw.js','utf8'),ver=sw.match(/pdr-lab-pwa-(v\d+)/)[1];
+for(const f of ['games.js','plan.js']){assert(html.includes(`src="${f}?${ver}"`),f+' not versioned');assert(sw.includes(`'./${f}?${ver}'`),f+' not cached');}
+assert(inline.length>1000&&inline.length<html.length,'inline script not found');
 console.log('OK',CROSS.length,'crossings',PLACES.length,'places',SPEEDS.length,'speeds');
