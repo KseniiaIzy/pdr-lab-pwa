@@ -1,4 +1,4 @@
-// План до іспиту: помилки й повторення спершу, усі нові питання — за 2 дні до дати.
+// План до іспиту: помилки й повторення спершу, нові питання рівномірно на всі дні до дати.
 const EXAM='2026-12-29',BATCH=10;
 const examDay=()=>Date.parse(state.examDate||EXAM)/86400000;
 function reviewCard(s,ok,day,last){
@@ -13,7 +13,7 @@ function planToday(list,stats,day,exam){
   const seen=list.filter(q=>stats[q.id]),fresh=list.filter(q=>!stats[q.id]);
   const due=seen.filter(q=>!(stats[q.id].due>day)).sort((a,b)=>(stats[a.id].last!==false)-(stats[b.id].last!==false));
   const done=seen.filter(q=>stats[q.id].first===day).length;
-  const quota=Math.ceil((fresh.length+done)/Math.max(1,exam-day-2));
+  const quota=Math.ceil((fresh.length+done)/Math.max(1,exam-day));
   const newLeft=Math.min(fresh.length,Math.max(0,quota-done));
   return{due,fresh,newLeft,left:due.length+newLeft};
 }
@@ -26,7 +26,7 @@ function pickBatch(list,p,mix){
 const todayPlan=()=>planToday(bank(),state.stats,today(),examDay());
 function planCard(){
   const p=todayPlan(),total=bank().length,days=examDay()-today();
-  return `<section><small class="muted">${days>0?`До іспиту ${days} дн.`:'День іспиту'}</small><h2>${p.left?`Сьогодні лишилося: ${p.left}`:'✅ План на сьогодні виконано'}</h2><button class="primary" style="width:100%;font-size:20px" onclick="start('today')">▶ ${p.left?'Заняття':'Ще'} · ${BATCH} питань</button><p>Бачила ${total-p.fresh.length} з ${total}</p><div class="bar"><i style="width:${pct(total-p.fresh.length,total)}%"></i></div><p><label>Дата іспиту <input type="date" value="${esc(state.examDate||EXAM)}" onchange="state.examDate=this.value;save();home()"></label></p><p class="note">Банк категорії B за наказом №225. Для пробного іспиту є також <a href="https://pdr.infotech.gov.ua/tests/service-center">офіційний тренажер</a>.</p></section>`;
+  return `<section><small class="muted">${days>0?`До іспиту ${days} дн.`:'День іспиту'}</small><h2>${p.left?`Сьогодні: ${p.newLeft} нових, ${p.due.length} на повторення`:'✅ План на сьогодні виконано'}</h2>${p.fresh.length?`<button class="primary" style="width:100%;font-size:20px" onclick="start('new')">▶ Нові питання · ${Math.min(20,p.fresh.length)}</button>`:''}<button style="width:100%" onclick="start('today')">Повторення + нові · ${BATCH}</button><p>Бачила ${total-p.fresh.length} з ${total}</p><div class="bar"><i style="width:${pct(total-p.fresh.length,total)}%"></i></div><p><label>Дата іспиту <input type="date" value="${esc(state.examDate||EXAM)}" onchange="state.examDate=this.value;save();home()"></label></p><p class="note">Банк категорії B за наказом №225. Для пробного іспиту є також <a href="https://pdr.infotech.gov.ua/tests/service-center">офіційний тренажер</a>.</p></section>`;
 }
 // картинки для офлайну докачуються тихо й переживають оновлення застосунку
 async function cacheImages(){

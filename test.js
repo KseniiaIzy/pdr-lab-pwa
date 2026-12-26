@@ -49,19 +49,23 @@ vm.runInContext(fs.readFileSync(dir+'/plan.js','utf8')+';this.p={reviewCard,plan
 const {reviewCard,planToday,pickBatch}=c.p;
 const bankQ=Array.from({length:418},(_,i)=>({id:'q'+i})),stats={};
 const t0=1000,exam=t0+10;
-let pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,53);
+let pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,42);
+assert.strictEqual(planToday(bankQ,stats,exam-3,exam).newLeft,140,'three days left: new questions fill all three');
 assert.strictEqual(pickBatch(bankQ,pl,x=>x).length,10);
 const answer=(id,ok,day)=>{const s=stats[id]||(stats[id]={n:0,r:0});s.n++;s.last=ok;reviewCard(s,ok,day,exam-1);};
 answer('q0',true,t0);answer('q1',false,t0);
 assert(stats.q0.due>=exam,'first-try correct must not return before the exam');assert.strictEqual(stats.q1.due,t0);
-pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,51);assert.strictEqual(Array.from(pl.due,q=>q.id).join(),'q1');
+pl=planToday(bankQ,stats,t0,exam);assert.strictEqual(pl.newLeft,40);assert.strictEqual(Array.from(pl.due,q=>q.id).join(),'q1');
 assert(Array.from(pickBatch(bankQ,pl,x=>x),q=>q.id).includes('q1'));
 answer('q1',true,exam-3);assert(stats.q1.due<=exam-1,'mistake returns before exam');
-// симуляція: щодня виконати план — до передостаннього дня бачені всі питання
+// симуляція: щодня виконати план — до дня перед іспитом бачені всі питання
 for(const k in stats)delete stats[k];
 for(let day=t0;day<exam;day++){for(let guard=0;guard<100;guard++){const p=planToday(bankQ,stats,day,exam);if(!p.left)break;
   for(const q of pickBatch(bankQ,p,x=>x))answer(q.id,true,day);assert(guard<99,'plan never ends');}
-  if(day===exam-3)assert.strictEqual(Object.keys(stats).length,418);}
+  if(day===exam-1)assert.strictEqual(Object.keys(stats).length,418);}
+// режим «нові» бере лише небачене; пробний тест підсвічує відповідь одразу, як інші режими
+assert(html.includes("if(mode==='new')b=todayPlan().fresh;"),'no unseen-only mode');
+assert(!html.includes("if(run.mode==='exam')return next()"),'exam skips feedback');
 // скрипти ділять один глобальний простір: однакові імена мовчки перезаписують одне одного
 const names=src=>[...src.matchAll(/^(?:async )?(?:function|const|let) ([A-Za-z_]\w*)/gm)].map(m=>m[1]);
 const inline=html.slice(html.indexOf('const $=id'));
